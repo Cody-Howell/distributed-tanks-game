@@ -1,0 +1,26 @@
+/* Burgundy Color Palette - 8 Shades */
+:root {
+  /* Paleest burgundy - very light background */
+  --burgundy-50: #F5ECED;
+  
+  /* Light burgundy - subtle backgrounds */
+  --burgundy-100: #E8D5DC;
+  
+  /* Lighter burgundy - hover states */
+  --burgundy-200: #D4A8C4;
+  
+  /* Medium-light burgundy - secondary elements */
+  --burgundy-300: #B883AA;
+  
+  /* Medium burgundy - primary interactive elements */
+  --burgundy-500: #8B4A5B;
+  
+  /* Medium-dark burgundy - borders, secondary text */
+  --burgundy-600: #6B3A52;
+  
+  /* Dark burgundy - primary text, fills */
+  --burgundy-700: #5C1F42;
+  
+  /* Very dark burgundy - dark backgrounds, prominent text */
+  --burgundy-900: #3D0F2E;
+}

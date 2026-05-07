@@ -1,0 +1,17 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: nginx-proxy-config
+  namespace: cttanks
+data:
+  default.conf: |
+    server {
+      listen 80;
+      server_name _;
+      add_header Strict-Transport-Security "max-age=0" always;
+
+      location / {
+        root /usr/share/nginx/html;
+        try_files $uri $uri/ /index.html;
+      }
+    }

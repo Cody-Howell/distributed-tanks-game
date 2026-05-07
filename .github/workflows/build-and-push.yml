@@ -1,0 +1,123 @@
+name: Build & Push Docker Images
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch: {}
+
+env:
+  REGISTRY: docker.io
+  DH_USER: ${{ secrets.DOCKERHUB_USERNAME }}
+  DH_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+        working-directory: ./frontend
+
+      - name: Run linting
+        continue-on-error: true
+        run: npm run lint
+        working-directory: ./frontend
+
+      - name: Run tests (if present)
+        run: npm run test --if-present
+        working-directory: ./frontend
+
+  build-and-push:
+    runs-on: ubuntu-latest
+    needs: test
+
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ env.DH_USER }}
+          password: ${{ env.DH_TOKEN }}
+
+      - name: Build & Push FRONTEND (bash)
+        run: |
+          docker build \
+            -f ./frontend/Dockerfile \
+            -t ${{ env.DH_USER }}/distributedfinalproject-frontend:${{ github.run_number }} \
+            --build-arg VITE_API_URL=/api \
+            ./frontend
+          docker push ${{ env.DH_USER }}/distributedfinalproject-frontend:${{ github.run_number }}
+
+      - name: Build & Push BACKEND (bash)
+        run: |
+          docker build \
+            -f ./backend/Dockerfile \
+            -t ${{ env.DH_USER }}/distributedfinalproject-backend:${{ github.run_number }} \
+            ./backend
+          docker push ${{ env.DH_USER }}/distributedfinalproject-backend:${{ github.run_number }}
+
+      - name: Build & Push NGINX (with embedded frontend)
+        run: |
+          docker build \
+            -f ./nginx/Dockerfile \
+            -t ${{ env.DH_USER }}/distributedfinalproject-nginx:${{ github.run_number }} \
+            --build-arg VITE_API_URL=/api \
+            .
+          docker push ${{ env.DH_USER }}/distributedfinalproject-nginx:${{ github.run_number }}
+
+  deploy:
+    runs-on: self-hosted
+    needs: build-and-push
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Ensure namespace and backend secret exist
+        run: |
+          export KUBECONFIG="$HOME/.kube/config"
+
+          kubectl get ns cttanks >/dev/null 2>&1 || kubectl create ns cttanks
+
+          if ! kubectl get secret backend-secrets -n cttanks >/dev/null 2>&1; then
+            SECRET_KEY_BASE="$(openssl rand -base64 48)"
+            RELEASE_COOKIE="$(openssl rand -hex 32)"
+
+            kubectl create secret generic backend-secrets \
+              --from-literal=SECRET_KEY_BASE="${SECRET_KEY_BASE}" \
+              --from-literal=RELEASE_COOKIE="${RELEASE_COOKIE}" \
+              --namespace=cttanks
+          fi
+
+      - name: Apply Kubernetes Changes
+        run: |
+          export KUBECONFIG="$HOME/.kube/config"
+          export BUILD_NUMBER=${{ github.run_number }}
+          export DOCKERHUB_USERNAME=${{ env.DH_USER }}
+
+          for FILE in kube/*.yaml
+          do
+            sed \
+              -e "s|REPLACE_WITH_DOCKERHUB_USERNAME|${DOCKERHUB_USERNAME}|g" \
+              -e "s|distributedfinalproject-frontend:latest|distributedfinalproject-frontend:${BUILD_NUMBER}|g" \
+              -e "s|distributedfinalproject-backend:latest|distributedfinalproject-backend:${BUILD_NUMBER}|g" \
+              -e "s|distributedfinalproject-nginx:latest|distributedfinalproject-nginx:${BUILD_NUMBER}|g" \
+              "$FILE" | kubectl apply -f -
+          done

@@ -1,0 +1,30 @@
+ 
+### Get Cluster Status
+GET http://localhost:4000/api/cluster/status
+
+### Broadcast Test Message
+POST http://localhost:4000/api/cluster/broadcast-test
+Content-Type: application/json
+
+{
+  "topic": "test:channel",
+  "message": "Hello from backend1"
+}
+
+### Get Container Info
+GET http://localhost:4000/api/container
+
+### Backend 2 - Get Cluster Status
+GET http://localhost:4001/api/cluster/status
+
+### Backend 2 - Broadcast Test Message
+POST http://localhost:4001/api/cluster/broadcast-test
+Content-Type: application/json
+
+{
+  "topic": "test:channel",
+  "message": "Hello from backend2"
+}
+
+### Backend 2 - Get Container Info
+GET http://localhost:4001/api/container
